@@ -86,6 +86,7 @@
         .order-status { font-size: 12px; padding: 4px 8px; border-radius: 6px; background: #FF9800; color: white; white-space: nowrap; }
         .order-status.vorbereitet { background: #2196F3; }
         .order-details { font-size: 14px; color: #666; line-height: 1.6; }
+        .comment-display { margin-top: 6px; padding: 8px 10px; background: #fff8e1; border-left: 3px solid #ffc107; border-radius: 4px; font-size: 13px; color: #333; white-space: pre-wrap; overflow-wrap: break-word; }
         .no-orders { text-align: center; padding: 30px; color: #999; }
     </style>
 </head>
@@ -98,7 +99,6 @@
     <h2>Menü</h2>
     <a href="index.html" class="nav-btn" data-color-key="zeiterfassung">Zeiterfassung</a>
     <a href="storage.html" class="nav-btn" data-color-key="lager">Lager</a>
-    <a href="vouchers.html" class="nav-btn" data-color-key="gutscheine">Gutscheine</a>
     <a href="inventory.html" class="nav-btn" data-color-key="inventur">Inventur</a>
     <a href="timesheet.html" class="nav-btn" data-color-key="timesheet">Time Sheet</a>
   </div>
@@ -146,6 +146,15 @@
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.22.0/firebase-firestore-compat.js"></script>
   <script>
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
     // === SEITENMENÜ TOGGLE LOGIK ===
     const openMenuBtn = document.getElementById('openMenuBtn');
     const closeMenuBtn = document.getElementById('closeMenuBtn');
@@ -248,7 +257,7 @@
                 filtered.forEach(product => { 
                     const div = document.createElement('div'); 
                     div.className = 'autocomplete-item'; 
-                    div.innerHTML = `<div class="article-number">${product.articleNumber}</div><div class="product-name">${product.productName}</div>`; 
+                    div.innerHTML = `<div class="article-number">${escapeHtml(product.articleNumber)}</div><div class="product-name">${escapeHtml(product.productName)}</div>`; 
                     div.addEventListener('click', function() { 
                         articleInput.value = product.articleNumber; 
                         productInput.value = product.productName; 
@@ -394,21 +403,26 @@
                 const card = document.createElement('div'); 
                 card.className = `order-card ${order.status}`; 
                 const statusText = order.status === 'offen' ? 'Offen' : 'Vorbereitet'; 
+                const hasComment = typeof order.comment === 'string' && order.comment.trim().length > 0;
+                const commentHtml = hasComment
+                    ? `<div class="comment-display" data-id="${order.id}">📝 ${escapeHtml(order.comment.trim())}</div>`
+                    : `<div class="comment-display" data-id="${order.id}" style="display:none;"></div>`;
                 
                 card.innerHTML = `
                     <div class="order-header">
-                        <div class="order-product">${order.productName}</div>
-                        <div class="order-quantity">${order.quantity}&nbsp;${order.unit}</div>
+                        <div class="order-product">${escapeHtml(order.productName)}</div>
+                        <div class="order-quantity">${escapeHtml(order.quantity)}&nbsp;${escapeHtml(order.unit)}</div>
                         <div class="order-status ${order.status}">${statusText}</div>
                     </div>
-                    <div class="order-details">Art-Nr: ${order.articleNumber}</div>
+                    <div class="order-details">Art-Nr: ${escapeHtml(order.articleNumber)}</div>
+                    ${commentHtml}
                     <div class="comment-section" style="margin-top:8px;">
-                        <button class="toggle-comment" data-id="${order.id}" style="font-size:12px; padding:4px 8px; background:#eee; border:1px solid #ccc; border-radius:4px; cursor:pointer;">💬 Notiz</button>
+                        <button class="toggle-comment" data-id="${order.id}" style="font-size:12px; padding:4px 8px; background:#eee; border:1px solid #ccc; border-radius:4px; cursor:pointer;">💬 ${hasComment ? 'Notiz bearbeiten' : 'Notiz'}</button>
                         <div class="comment-editor" data-id="${order.id}" style="display:none; margin-top:6px;">
-                            <textarea class="comment-input" data-id="${order.id}" style="width:100%; padding:6px; font-size:14px; border:1px solid #ccc; border-radius:4px;" rows="2">${order.comment || ''}</textarea>
+                            <textarea class="comment-input" data-id="${order.id}" style="width:100%; padding:6px; font-size:14px; border:1px solid #ccc; border-radius:4px;" rows="2">${escapeHtml(order.comment || '')}</textarea>
                             <div style="margin-top:4px;">
-                                <button class="save-comment" data-id="${order.id}" style="padding:4px 8px; background:#667eea; color:white; border:none; border-radius:4px; font-size:12px;">Sichern</button>
-                                <button class="cancel-comment" data-id="${order.id}" style="padding:4px 8px; background:#ccc; border:none; border-radius:4px; font-size:12px; margin-left:6px;">Abbrechen</button>
+                                <button class="save-comment" data-id="${order.id}" style="padding:4px 8px; background:#667eea; color:white; border:none; border-radius:4px; font-size:12px; cursor:pointer;">Sichern</button>
+                                <button class="cancel-comment" data-id="${order.id}" style="padding:4px 8px; background:#ccc; border:none; border-radius:4px; font-size:12px; margin-left:6px; cursor:pointer;">Abbrechen</button>
                             </div>
                         </div>
                     </div>`; 
@@ -434,7 +448,7 @@
             }); 
         }, (error) => { 
             console.error('Fehler beim Laden:', error); 
-            document.getElementById('ordersList').innerHTML = `<div class="no-orders">Fehler: ${error.message}</div>`; 
+            document.getElementById('ordersList').innerHTML = `<div class="no-orders">Fehler: ${escapeHtml(error.message)}</div>`; 
         }); 
     }
 
@@ -502,14 +516,14 @@
             
             card.innerHTML = `
                 <div class="order-header">
-                    <div class="order-product">${order.productName}</div>
-                    <div class="order-quantity">${order.quantity}&nbsp;${order.unit}</div>
+                    <div class="order-product">${escapeHtml(order.productName)}</div>
+                    <div class="order-quantity">${escapeHtml(order.quantity)}&nbsp;${escapeHtml(order.unit)}</div>
                     <div class="order-status" style="background:#f44336;">Fehlend</div>
                 </div>
                 <div class="order-details">
-                    Art-Nr: ${order.articleNumber} <br>
-                    <strong>Lieferant:</strong> ${supplier} <br>
-                    📅 ${deliveryDisplay}
+                    Art-Nr: ${escapeHtml(order.articleNumber)} <br>
+                    <strong>Lieferant:</strong> ${escapeHtml(supplier)} <br>
+                    📅 ${escapeHtml(deliveryDisplay)}
                 </div>`; 
             
             card.addEventListener('click', async () => { 
@@ -541,7 +555,7 @@
                 renderUsedItems(cachedMissingOrders); 
             }, (error) => { 
                 console.error('Fehler beim Laden der fehlenden Artikel:', error); 
-                usedItemsList.innerHTML = `<div class="no-orders">Fehler: ${error.message}</div>`; 
+                usedItemsList.innerHTML = `<div class="no-orders">Fehler: ${escapeHtml(error.message)}</div>`; 
             }); 
         } else { 
             if (usedUnsub) { usedUnsub(); usedUnsub = null; } 
@@ -598,7 +612,7 @@
         
         let tableHTML = `
             <h2 style="margin: 0 0 5px 0; font-size: 20px; color: #333;">
-                ${currentSupplierFilter === 'all' ? 'Bestellliste: Alle Lieferanten' : `Bestellliste: ${currentSupplierFilter}`}
+                ${currentSupplierFilter === 'all' ? 'Bestellliste: Alle Lieferanten' : `Bestellliste: ${escapeHtml(currentSupplierFilter)}`}
             </h2>
             <p style="margin: 0 0 20px 0; font-size: 12px; color: #666;">
                 Erstellt am: ${new Date().toLocaleString('de-DE')}
@@ -621,11 +635,11 @@
             const date = order.timestamp ? (order.timestamp.toDate ? order.timestamp.toDate().toLocaleDateString('de-DE') : 'Unbekannt') : 'Unbekannt';
             tableHTML += `
                 <tr>
-                    <td style="padding: 8px; border: 1px solid #ddd; font-weight: 600;">${supplier}</td>
-                    <td style="padding: 8px; border: 1px solid #ddd;">${order.articleNumber}</td>
-                    <td style="padding: 8px; border: 1px solid #ddd;">${order.productName}</td>
-                    <td style="padding: 8px; border: 1px solid #ddd;">${order.quantity} ${order.unit}</td>
-                    <td style="padding: 8px; border: 1px solid #ddd;">${date}</td>
+                    <td style="padding: 8px; border: 1px solid #ddd; font-weight: 600;">${escapeHtml(supplier)}</td>
+                    <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(order.articleNumber)}</td>
+                    <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(order.productName)}</td>
+                    <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(order.quantity)} ${escapeHtml(order.unit)}</td>
+                    <td style="padding: 8px; border: 1px solid #ddd;">${escapeHtml(date)}</td>
                 </tr>
             `;
         });
